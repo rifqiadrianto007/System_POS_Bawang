@@ -18,8 +18,11 @@ class ProductResource extends JsonResource
             'is_active' => $this->is_active,
         ];
 
-        if ($request->user()?->role === 'owner' && array_key_exists('stock_kg', $this->resource->getAttributes())) {
+        if (array_key_exists('stock_kg', $this->resource->getAttributes())) {
             $data['stock_kg'] = $this->stock_kg;
+        }
+
+        if ($request->user()?->role === 'owner' && array_key_exists('stock_kg', $this->resource->getAttributes())) {
             $data['stock_value'] = $this->stock_value;
             $data['shortfall_kg'] = $this->shortfall_kg;
         }

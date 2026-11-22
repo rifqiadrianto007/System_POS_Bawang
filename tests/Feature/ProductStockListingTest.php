@@ -64,12 +64,25 @@ it('PR-01 returns every product to owner with ledger weight and per-lot rounded 
     expect(collect($response->json('data'))->pluck('name')->all())->toBe(['Bawang Aktif', 'Bawang Nonaktif']);
 });
 
-it('PR-02 lists only active products to a cashier and recursively excludes every stock key', function () {
-    [, $token] = catalogStockUser('kasir');
-    catalogStockProduct('Bawang Aktif');
+it('PR-02 gives cashiers stock weight for active products but keeps all cost and stock value fields private', function () {
+    [, $cashierToken] = catalogStockUser('kasir');
+    [, $ownerToken] = catalogStockUser('owner');
+    $active = catalogStockProduct('Bawang Aktif');
     catalogStockProduct('Bawang Nonaktif', false);
-    $body = $this->withToken($token)->getJson('/api/v1/products')->assertOk()->assertJsonCount(1, 'data')->json();
-    $forbidden = ['stock_kg', 'stock_value', 'stock', 'inventory_value', 'stock_weight_kg', 'lots'];
+    StockMovement::query()->create([
+        'product_id' => $active->id, 'type' => 'sale', 'weight_kg' => '-1.250', 'value_delta' => -31250,
+        'occurred_at' => '2026-10-23 00:00:00',
+    ]);
+
+    $cashierBody = $this->withToken($cashierToken)->getJson('/api/v1/products')
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.stock_kg', '-1.250')->json();
+    $this->app['auth']->forgetGuards();
+    $ownerBody = $this->withToken($ownerToken)->getJson('/api/v1/products')
+        ->assertOk()->assertJsonPath('data.0.stock_kg', '-1.250')->assertJsonPath('data.0.stock_value', -31250)->json();
+    $forbidden = [
+        'stock_value', 'stock', 'inventory_value', 'stock_weight_kg', 'avg_cost', 'last_unit_cost',
+        'shortfall_kg', 'shortfall_value', 'shortfall_resolved_kg', 'has_shortfall', 'cogs', 'unit_cost', 'lots',
+    ];
     $scan = function (mixed $value) use (&$scan, $forbidden): void {
         if (! is_array($value)) {
             return;
@@ -79,7 +92,8 @@ it('PR-02 lists only active products to a cashier and recursively excludes every
             $scan($nested);
         }
     };
-    $scan($body);
+    $scan($cashierBody);
+    expect($ownerBody['data'][0])->toHaveKey('stock_value');
 });
 
 it('PR-03 returns zero weight and value for a product without stock movements or lots', function () {
