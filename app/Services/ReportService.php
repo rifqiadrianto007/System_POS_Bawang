@@ -94,7 +94,9 @@ final class ReportService
         $discountSum = (int) $salesRows->sum('discount_sum');
         $transactionsCount = (int) $salesRows->sum('transactions_count');
         $completedIds = Transaction::query()->where('status', 'completed')->where('occurred_at', '>=', $start)->where('occurred_at', '<', $end)->select('id');
-        $shortfallCount = TransactionItem::query()->whereIn('transaction_id', $completedIds)->where('shortfall_kg', '>', 0)->count();
+        $shortfallCount = TransactionItem::query()->whereIn('transaction_id', $completedIds)
+            ->whereRaw('shortfall_resolved_kg < shortfall_kg')
+            ->distinct()->count('transaction_id');
         $voidCount = Transaction::query()->where('status', 'void')->where('occurred_at', '>=', $start)->where('occurred_at', '<', $end)->count();
         $byPayment = ['cash' => ['count' => 0, 'total' => 0], 'qris' => ['count' => 0, 'total' => 0]];
         foreach ($salesMethodRows as $method => $result) {
@@ -154,7 +156,8 @@ final class ReportService
             ->get();
         $shortfalls = TransactionItem::query()->join('transactions', 'transactions.id', '=', 'transaction_items.transaction_id')
             ->where('transactions.status', 'completed')->where('transactions.occurred_at', '>=', $start)
-            ->where('transactions.occurred_at', '<', $end)->where('transaction_items.shortfall_kg', '>', 0)
+            ->where('transactions.occurred_at', '<', $end)
+            ->whereRaw('transaction_items.shortfall_resolved_kg < transaction_items.shortfall_kg')
             ->select('transaction_items.product_id')->selectRaw('COUNT(*) AS total')
             ->groupBy('transaction_items.product_id')->pluck('total', 'transaction_items.product_id');
         $grouped = [];

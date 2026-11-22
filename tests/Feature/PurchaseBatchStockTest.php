@@ -320,9 +320,26 @@ it('backfills provisional cogs at the added batch cost without allocating sales 
     $item = $transaction->items()->firstOrFail();
     expect($transaction->hpp_provisional)->toBeTrue()->and((int) $item->cogs)->toBe(40000);
     expect(StockMovement::query()->where('type', 'sale')->where('ref_id', $item->id)->value('lot_id'))->toBeNull();
+    $businessDate = now('Asia/Jakarta')->toDateString();
+    $this->withToken($token)->getJson("/api/v1/reports/finance?from={$businessDate}&to={$businessDate}")
+        ->assertOk()->assertJsonPath('data.shortfall_count', 1);
 
     $this->withToken($token)->postJson('/api/v1/stock-additions', [
-        'batch_id' => $purchase['id'], 'product_id' => $product->id, 'weight_kg' => '2.000',
+        'batch_id' => $purchase['id'], 'product_id' => $product->id, 'weight_kg' => '1.000',
+    ])->assertCreated();
+
+    $transaction->refresh();
+    $item->refresh();
+    expect($transaction->hpp_provisional)->toBeTrue()
+        ->and($item->shortfall_resolved_kg)->toBe('1.000')
+        ->and((int) $item->cogs)->toBe(42000);
+    $this->withToken($token)->getJson('/api/v1/transactions/'.$transaction->id)
+        ->assertOk()->assertJsonPath('data.hpp_provisional', true)->assertJsonPath('data.has_shortfall', true);
+    $this->withToken($token)->getJson("/api/v1/reports/finance?from={$businessDate}&to={$businessDate}")
+        ->assertOk()->assertJsonPath('data.shortfall_count', 1);
+
+    $this->withToken($token)->postJson('/api/v1/stock-additions', [
+        'batch_id' => $purchase['id'], 'product_id' => $product->id, 'weight_kg' => '1.000',
     ])->assertCreated();
 
     $transaction->refresh();
@@ -331,10 +348,17 @@ it('backfills provisional cogs at the added batch cost without allocating sales 
         ->and($item->shortfall_resolved_kg)->toBe('2.000')
         ->and(app(\App\Services\AverageCostService::class)->stock($product)['stock_kg'])->toBe('0.000')
         ->and(app(\App\Services\AverageCostService::class)->stock($product)['stock_value'])->toBe(0);
-    expect(AuditLog::query()->where('action', 'transaction.hpp_backfilled')->firstOrFail()->payload)
-        ->toMatchArray(['transaction_item_id' => $item->id, 'weight_kg' => '2.000', 'cogs_before' => 40000, 'cogs_after' => 44000, 'cogs_delta' => 4000]);
+    $backfills = AuditLog::query()->where('action', 'transaction.hpp_backfilled')->get()->pluck('payload');
+    expect($backfills)->toHaveCount(2)
+        ->and($backfills->pluck('weight_kg')->all())->toBe(['1.000', '1.000'])
+        ->and($backfills->sum('cogs_delta'))->toBe(4000)
+        ->and($backfills->last())->toMatchArray([
+            'transaction_item_id' => $item->id, 'cogs_before' => 42000, 'cogs_after' => 44000, 'cogs_delta' => 2000,
+        ]);
     $this->withToken($token)->getJson('/api/v1/transactions/'.$transaction->id)
         ->assertOk()->assertJsonPath('data.hpp_provisional', false)->assertJsonPath('data.has_shortfall', false);
+    $this->withToken($token)->getJson("/api/v1/reports/finance?from={$businessDate}&to={$businessDate}")
+        ->assertOk()->assertJsonPath('data.shortfall_count', 0);
 
     app(TransactionService::class)->void($transaction, $owner->id, 'Batalkan transaksi provisional terkoreksi');
     expect(app(\App\Services\AverageCostService::class)->stock($product)['stock_kg'])->toBe('2.000')

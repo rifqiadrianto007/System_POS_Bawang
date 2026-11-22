@@ -104,3 +104,55 @@ it('does not treat legacy lots as additions when valuing unsorted inventory snap
         Carbon\Carbon::setTestNow();
     }
 });
+
+it('subtracts combined display and cleaning shrink only once from net profit', function () {
+    Carbon\Carbon::setTestNow(Carbon\Carbon::parse('2026-11-23 10:00:00', 'Asia/Jakarta'));
+    try {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $token = $owner->createToken('double-shrink-regression')->plainTextToken;
+        $cashier = User::factory()->create(['role' => 'kasir']);
+        $supplier = Supplier::query()->create(['name' => 'Pemasok Double Shrink']);
+        $product = Product::query()->create([
+            'name' => 'Merah Double Shrink', 'jenis' => 'merah', 'price_retail' => 25000,
+            'price_5kg' => 25000, 'is_active' => true,
+        ]);
+        $transaction = App\Models\Transaction::query()->create([
+            'invoice_no' => 'POS-261123-9901', 'client_uuid' => '30000000-0000-4000-8000-000000009901',
+            'cashier_id' => $cashier->id, 'customer_category' => 'ecer', 'subtotal' => 500000,
+            'discount' => 0, 'total' => 500000, 'amount_paid' => 500000, 'payment_method' => 'cash',
+            'status' => 'completed', 'occurred_at' => now(),
+        ]);
+        $transaction->items()->create([
+            'product_id' => $product->id, 'product_name' => $product->name, 'weight_kg' => '1.000',
+            'price_tier' => 'retail', 'price_per_kg' => 500000, 'line_total' => 500000, 'cogs' => 192637,
+        ]);
+        $purchase = Purchase::query()->create([
+            'code' => 'KLK-261123-901', 'supplier_id' => $supplier->id, 'purchased_at' => '2026-11-23',
+            'jenis' => 'merah', 'gross_weight_kg' => '4.000', 'price_per_kg' => 22000, 'total_cost' => 88000,
+            'created_by' => $owner->id, 'sorted_finished_at' => now(), 'sorted_finished_by' => $owner->id,
+            'cleaning_shrink_kg' => '4.000', 'cleaning_loss_value' => 88000,
+        ]);
+        App\Models\StockCount::query()->create([
+            'product_id' => $product->id, 'counted_weight_kg' => '0.000', 'system_weight_kg' => '7.000',
+            'diff_kg' => '-7.000', 'unit_cost_avg' => 23913, 'loss_value' => 167394,
+            'counted_at' => now(), 'counted_by' => $owner->id, 'status' => 'active',
+        ]);
+        Expense::query()->create([
+            'name' => 'Operasional Double Shrink', 'category' => 'lainnya', 'amount' => 100000,
+            'spent_at' => '2026-11-23', 'created_by' => $owner->id,
+        ]);
+
+        $report = $this->withToken($token)->getJson('/api/v1/reports/finance?from=2026-11-01&to=2026-11-23')
+            ->assertOk()->json('data');
+
+        expect($report['gross_profit'])->toBe(307363)
+            ->and($report['display_shrink_value'])->toBe(167394)
+            ->and($report['cleaning_loss_value'])->toBe(88000)
+            ->and($report['shrink_value'])->toBe(255394)
+            ->and($report['operating_expenses'])->toBe(100000)
+            ->and($report['net_profit'])->toBe(-48031)
+            ->and(array_sum(array_column($report['daily'], 'net_profit')))->toBe(-48031);
+    } finally {
+        Carbon\Carbon::setTestNow();
+    }
+});
