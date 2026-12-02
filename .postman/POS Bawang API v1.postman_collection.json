@@ -2048,6 +2048,50 @@
           }
         },
         {
+          "name": "List Stock Addition History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}{{api_prefix}}/stock-additions",
+              "host": ["{{base_url}}{{api_prefix}}"],
+              "path": ["stock-additions"]
+            }
+          }
+        },
+        {
+          "name": "Update Stock Addition History",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weight_kg\": \"8.000\",\n  \"added_at\": \"2026-11-16\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}{{api_prefix}}/stock-additions/{{stock_addition_id}}",
+              "host": ["{{base_url}}{{api_prefix}}"],
+              "path": ["stock-additions", "{{stock_addition_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Stock Addition History",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}{{api_prefix}}/stock-additions/{{stock_addition_id}}",
+              "host": ["{{base_url}}{{api_prefix}}"],
+              "path": ["stock-additions", "{{stock_addition_id}}"]
+            }
+          }
+        },
+        {
           "name": "Finish Sorting Purchase Batch",
           "request": {
             "method": "POST",
