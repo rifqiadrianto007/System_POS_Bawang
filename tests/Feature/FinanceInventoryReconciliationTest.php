@@ -54,7 +54,8 @@ it('reconciles the 100 kg finance fixture and reports event-based shrink cards',
         $report = $this->withToken($ownerToken)->getJson('/api/v1/reports/finance?period=monthly&month=2026-11')
             ->assertOk()->json('data');
         expect($report['net_sales'])->toBe(2250000)
-            ->and($report['cogs'])->toBe(1800000)
+            ->and($report['cogs'])->toBe(1860000)
+            ->and($report['gross_profit'])->toBe(390000)
             ->and($report['display_shrink_value'])->toBe(20000)
             ->and($report['cleaning_loss_value'])->toBe(40000)
             ->and($report['shrink_value'])->toBe(60000)
@@ -105,7 +106,7 @@ it('does not treat legacy lots as additions when valuing unsorted inventory snap
     }
 });
 
-it('subtracts combined display and cleaning shrink only once from net profit', function () {
+it('includes combined display and cleaning shrink in reported cogs without subtracting it twice', function () {
     Carbon\Carbon::setTestNow(Carbon\Carbon::parse('2026-11-23 10:00:00', 'Asia/Jakarta'));
     try {
         $owner = User::factory()->create(['role' => 'owner']);
@@ -145,7 +146,8 @@ it('subtracts combined display and cleaning shrink only once from net profit', f
         $report = $this->withToken($token)->getJson('/api/v1/reports/finance?from=2026-11-01&to=2026-11-23')
             ->assertOk()->json('data');
 
-        expect($report['gross_profit'])->toBe(307363)
+        expect($report['cogs'])->toBe(448031)
+            ->and($report['gross_profit'])->toBe(51969)
             ->and($report['display_shrink_value'])->toBe(167394)
             ->and($report['cleaning_loss_value'])->toBe(88000)
             ->and($report['shrink_value'])->toBe(255394)

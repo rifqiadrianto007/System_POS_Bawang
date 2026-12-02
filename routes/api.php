@@ -43,6 +43,9 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/stock', StockController::class);
             Route::post('/stock-counts', [StockCountController::class, 'store']);
             Route::post('/stock-additions', [StockAdditionController::class, 'store']);
+            Route::get('/stock-additions', [StockAdditionController::class, 'index'])->middleware('role:owner');
+            Route::put('/stock-additions/{stockAddition}', [StockAdditionController::class, 'update'])->middleware('role:owner');
+            Route::delete('/stock-additions/{stockAddition}', [StockAdditionController::class, 'destroy'])->middleware('role:owner');
             Route::delete('/stock-counts/{stockCount}', [StockCountController::class, 'destroy'])->middleware('role:owner');
             Route::get('/stock-counts', [StockCountController::class, 'index']);
             Route::get('/expenses', [ExpenseController::class, 'index']);

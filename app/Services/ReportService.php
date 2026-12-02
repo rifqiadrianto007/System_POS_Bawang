@@ -70,15 +70,18 @@ final class ReportService
         foreach ($dateMap as $date => &$row) {
             $sales = $salesRows->get($date);
             $row['net_sales'] = (int) ($sales->net_sales ?? 0);
-            $row['cogs'] = (int) ($cogsRows->get($date)->cogs ?? 0);
+            $soldCogs = (int) ($cogsRows->get($date)->cogs ?? 0);
             $row['display_shrink_value'] = (int) ($shrinkRows->get($date)->display_shrink_value ?? 0);
             $row['cleaning_loss_value'] = (int) ($cleaningRows->get($date)->cleaning_loss_value ?? 0);
+            // Finance HPP includes the cost of sold stock and shrink losses.
+            // Shrink remains a separate informational line and is not deducted twice.
+            $row['cogs'] = $soldCogs + $row['display_shrink_value'] + $row['cleaning_loss_value'];
             $row['surplus_value'] = (int) ($surplusRows->get($date)->surplus_value ?? 0);
             $row['operating_expenses'] = (int) ($expenseRows->get($date)->operating_expenses ?? 0);
             $row['purchases_total'] = (int) ($purchaseRows->get($date)->purchases_total ?? 0);
-            $row['gross_profit'] = $row['net_sales'] - $row['cogs'];
             $row['shrink_value'] = $row['display_shrink_value'] + $row['cleaning_loss_value'];
-            $row['net_profit'] = $row['gross_profit'] - $row['shrink_value'] - $row['operating_expenses'];
+            $row['gross_profit'] = $row['net_sales'] - $row['cogs'];
+            $row['net_profit'] = $row['gross_profit'] - $row['operating_expenses'];
         }
         unset($row);
         $daily = array_values($dateMap);
@@ -120,7 +123,7 @@ final class ReportService
         if ($to === $reportMonthEnd || $to === Carbon::now('Asia/Jakarta')->toDateString()) {
             $this->storeMonthlySnapshot($snapshotAsOf, $this->inventoryAt($snapshotAsOf));
         }
-        $reconciliationDifference = $purchasesTotal + $openingInventory - $cogs - $totalShrinkValue
+        $reconciliationDifference = $purchasesTotal + $openingInventory - $cogs
             - (int) $ending['inventory_value'] - $surplusValue;
         $totalSpending = $operatingExpenses + $purchasesTotal;
 
