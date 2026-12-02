@@ -61,6 +61,7 @@ final class StockAdditionService
             ]);
 
             $backfilled = $this->backfillShortfall($product, $weightMilli, $ownerId);
+            app(StockAdditionHistoryService::class)->recalculateProductShortfalls((int) $product->id, $ownerId);
             $this->averageCost->updateLastUnitCost($product);
 
             AuditLog::query()->create([
@@ -84,13 +85,7 @@ final class StockAdditionService
     /** @return list<array{transaction_id:int,transaction_item_id:int,weight_kg:string,cogs_before:int,cogs_after:int,cogs_delta:int}> */
     private function backfillShortfall(Product $product, int $availableMilli, int $ownerId): array
     {
-        $incoming = StockMovement::query()->where('product_id', $product->id)->where('weight_kg', '>', 0)
-            ->where('value_delta', '>', 0)->whereIn('type', ['in_sort', 'void_return', 'count_adjust'])
-            ->selectRaw('COALESCE(SUM(weight_kg),0) AS kg, COALESCE(SUM(value_delta),0) AS value')->first();
-        $weightedUnitCost = $this->averageCost->averageUnitCost(
-            $this->averageCost->toMilli((string) $incoming->kg),
-            (int) $incoming->value,
-        );
+        $weightedUnitCost = $this->averageCost->weightedInboundUnitCost((int) $product->id);
         $items = TransactionItem::query()
             ->join('transactions', 'transactions.id', '=', 'transaction_items.transaction_id')
             ->where('transaction_items.product_id', $product->id)

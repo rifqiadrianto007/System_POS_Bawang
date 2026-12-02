@@ -12,10 +12,11 @@ class StockAdditionResource extends JsonResource
         return [
             'id' => (int) $this->id,
             'batch_id' => (int) $this->purchase_id,
+            'batch_code' => (string) $this->purchase->code,
             'product_id' => (int) $this->product_id,
+            'product_name' => (string) $this->product->name,
             'weight_kg' => (string) $this->weight_kg,
             'added_at' => $this->added_at->format('Y-m-d'),
-            'user_id' => (int) $this->created_by,
         ];
     }
 }

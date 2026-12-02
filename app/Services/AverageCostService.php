@@ -130,6 +130,16 @@ final class AverageCostService
         return $negative ? -$average : $average;
     }
 
+    public function weightedInboundUnitCost(int $productId): ?int
+    {
+        $row = StockMovement::query()->where('product_id', $productId)
+            ->selectRaw("COALESCE(SUM(CASE WHEN type IN ('in_sort','in_sort_reversal') THEN weight_kg WHEN weight_kg > 0 AND value_delta > 0 AND type IN ('void_return','count_adjust') THEN weight_kg ELSE 0 END),0) AS kg")
+            ->selectRaw("COALESCE(SUM(CASE WHEN type IN ('in_sort','in_sort_reversal') THEN value_delta WHEN weight_kg > 0 AND value_delta > 0 AND type IN ('void_return','count_adjust') THEN value_delta ELSE 0 END),0) AS value")
+            ->first();
+
+        return $this->averageUnitCost($this->toMilli((string) $row->kg), (int) $row->value);
+    }
+
     public function updateLastUnitCost(Product $product): void
     {
         $stock = $this->stock($product);
