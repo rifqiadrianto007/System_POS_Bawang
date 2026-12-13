@@ -222,7 +222,8 @@ it('H-29 summarizes the whole period independent of page, H-30 excludes voids, a
 it('H-32 returns integer zeros for empty periods', function () {
     [$owner, $token] = historyUser('owner', 'empty-summary');
     $summary = $this->withToken($token)->getJson('/api/v1/transactions?period=today')->assertOk()->json('summary');
-    expect($summary)->toBe(['transactions_count' => 0, 'voided_count' => 0, 'subtotal_sum' => 0, 'discount_sum' => 0, 'total_sum' => 0]);
+    expect($summary)->toBe(['transactions_count' => 0, 'voided_count' => 0, 'subtotal_sum' => 0, 'discount_sum' => 0, 'total_sum' => 0, 'total_weight_kg' => '0.000']);
+    unset($summary['total_weight_kg']);
     foreach ($summary as $value) expect($value)->toBeInt();
 });
 
@@ -246,4 +247,32 @@ it('H-34 summarizes only yesterday when period=yesterday', function () {
 it('H-41 retains the occurred_at index and unique invoice number index', function () {
     expect(Schema::hasIndex('transactions', ['occurred_at']))->toBeTrue()
         ->and(Schema::hasIndex('transactions', ['invoice_no'], 'unique'))->toBeTrue();
+});
+
+it('H-45 sums item weights of completed transactions for the whole period, ignoring void, q and paging', function () {
+    [$owner, $token] = historyUser('owner', 'weight');
+    historyTransaction($owner, 'POS-W-0001', '2026-10-26 01:00:00', 'completed', '1.250');
+    historyTransaction($owner, 'POS-W-0002', '2026-10-26 02:00:00', 'completed', '0.333');
+    historyTransaction($owner, 'POS-W-0003', '2026-10-26 03:00:00', 'completed', '0.417');
+    historyTransaction($owner, 'POS-W-VOID', '2026-10-26 04:00:00', 'void', '9.000');
+    historyTransaction($owner, 'POS-W-OLD', '2026-10-24 04:00:00', 'completed', '5.000');
+
+    $summary = $this->withToken($token)->getJson('/api/v1/transactions?period=today&per_page=1&page=2&q=0001')->assertOk()->json('summary');
+    expect($summary['total_weight_kg'])->toBe('2.000');
+    $ranged = $this->withToken($token)->getJson('/api/v1/transactions?from=2026-10-24&to=2026-10-26')->assertOk()->json('summary');
+    expect($ranged['total_weight_kg'])->toBe('7.000');
+});
+
+it('H-46 keeps cashier total_weight_kg inside the today and yesterday window', function () {
+    [$cashier, $token] = historyUser('kasir', 'weight-window');
+    historyTransaction($cashier, 'POS-WK-0001', '2026-10-26 01:00:00', 'completed', '1.500');
+    historyTransaction($cashier, 'POS-WK-0002', '2026-10-25 01:00:00', 'completed', '2.000');
+    historyTransaction($cashier, 'POS-WK-OLD', '2026-10-20 01:00:00', 'completed', '7.000');
+
+    $get = fn (string $query) => $this->withToken($token)->getJson('/api/v1/transactions'.$query)->assertOk()->json('summary.total_weight_kg');
+    expect($get(''))->toBe('1.500')
+        ->and($get('?period=yesterday'))->toBe('2.000')
+        ->and($get('?from=2026-10-25&to=2026-10-26'))->toBe('3.500')
+        ->and($get('?to=2026-10-26'))->toBe('3.500');
+    $this->withToken($token)->getJson('/api/v1/transactions?to=2026-10-26')->assertJsonCount(2, 'data');
 });

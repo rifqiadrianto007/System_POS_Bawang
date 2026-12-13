@@ -569,6 +569,7 @@
                   "    pm.expect(body.data).to.be.an('array');",
                   "    pm.expect(body.meta).to.be.an('object');",
                   "    pm.expect(body.summary.transactions_count).to.be.a('number');",
+                  "    pm.expect(body.summary.total_weight_kg).to.match(/^\\d+\\.\\d{3}$/);",
                   "});"
                 ]
               }
