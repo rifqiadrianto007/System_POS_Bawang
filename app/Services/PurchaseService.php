@@ -72,7 +72,13 @@ final class PurchaseService
             $ids = $all->filter(fn (Purchase $purchase): bool => ($purchase->sorted_finished_at !== null) === $isLocked)->modelKeys();
             $query->whereIn('id', $ids);
         }
-        $purchases = $query->orderByDesc('purchased_at')->orderByDesc('id')
+        $direction = ($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        $dateDirection = ($filters['sort'] ?? null) === 'purchased_at' ? $direction : 'desc';
+        if (($filters['sort'] ?? null) === 'status_batch') {
+            // asc = belum_selesai first; ties keep the default newest-first order.
+            $query->orderByRaw('CASE WHEN sorted_finished_at IS NULL THEN 0 ELSE 1 END '.$direction);
+        }
+        $purchases = $query->orderBy('purchased_at', $dateDirection)->orderBy('id', $dateDirection)
             ->paginate(min(50, (int) ($filters['per_page'] ?? 20)), ['*'], 'page', (int) ($filters['page'] ?? 1));
         $purchases->getCollection()->transform(fn (Purchase $purchase): Purchase => $this->present($purchase));
 

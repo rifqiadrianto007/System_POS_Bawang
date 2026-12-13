@@ -5,10 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Requests\TransactionIndexRequest;
 use App\Http\Resources\TransactionHistoryResource;
 use App\Models\Transaction;
+use App\Models\TransactionItem;
+use App\Services\AverageCostService;
 use App\Support\BusinessDay;
+use App\Support\CashierTransactionWindow;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class TransactionHistoryController extends Controller
 {
@@ -47,6 +51,12 @@ class TransactionHistoryController extends Controller
             SUM(CASE WHEN status = 'completed' THEN discount ELSE 0 END) AS discount_sum,
             SUM(CASE WHEN status = 'completed' THEN total ELSE 0 END) AS total_sum
             SQL)->first();
+        // Sum in grams so the result stays exact on every driver (no float in PHP).
+        $weightQuery = TransactionItem::query()
+            ->join('transactions', 'transactions.id', '=', 'transaction_items.transaction_id')
+            ->where('transactions.status', 'completed');
+        $this->applyBounds($weightQuery, $start, $end, 'transactions.occurred_at');
+        $weightMilli = (int) $weightQuery->sum(DB::raw('ROUND(transaction_items.weight_kg * 1000)'));
 
         return response()->json([
             'data' => TransactionHistoryResource::collection($page->getCollection())->resolve($request),
@@ -62,6 +72,7 @@ class TransactionHistoryController extends Controller
                 'subtotal_sum' => (int) ($summary->subtotal_sum ?? 0),
                 'discount_sum' => (int) ($summary->discount_sum ?? 0),
                 'total_sum' => (int) ($summary->total_sum ?? 0),
+                'total_weight_kg' => app(AverageCostService::class)->formatWeight($weightMilli),
             ],
         ]);
     }
@@ -85,17 +96,23 @@ class TransactionHistoryController extends Controller
 
         $start = is_string($from) ? BusinessDay::forDate($from)[0] : null;
         $end = is_string($to) ? BusinessDay::forDate($to)[1] : null;
+        if ($request->user()?->role === 'kasir') {
+            // An open-ended range must not reach past the cashier window.
+            [$windowStart, $windowEnd] = CashierTransactionWindow::bounds();
+            $start = $start === null ? $windowStart : max($start, $windowStart);
+            $end = $end === null ? $windowEnd : min($end, $windowEnd);
+        }
 
         return [$start, $end];
     }
 
-    private function applyBounds(Builder $query, ?Carbon $start, ?Carbon $end): void
+    private function applyBounds(Builder $query, ?Carbon $start, ?Carbon $end, string $column = 'occurred_at'): void
     {
         if ($start !== null) {
-            $query->where('occurred_at', '>=', $start);
+            $query->where($column, '>=', $start);
         }
         if ($end !== null) {
-            $query->where('occurred_at', '<', $end);
+            $query->where($column, '<', $end);
         }
     }
 }

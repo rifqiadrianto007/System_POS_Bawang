@@ -141,3 +141,33 @@ it('rejects invalid purchase data and non-owner access', function () {
 
     expect($kasir->role)->toBe('kasir');
 });
+
+it('filters and sorts purchases by status_batch before paginating', function () {
+    [$owner, $token] = purchaseUser('owner', 'status-sort');
+    $supplier = Supplier::query()->create(supplierPayload());
+    $make = fn (string $code, string $date, ?string $finished) => Purchase::query()->forceCreate([
+        'code' => $code, 'supplier_id' => $supplier->id, 'purchased_at' => $date, 'jenis' => 'merah',
+        'gross_weight_kg' => '10.000', 'price_per_kg' => 17000, 'total_cost' => 170000,
+        'created_by' => $owner->id, 'sorted_finished_at' => $finished,
+    ]);
+    $make('KLK-A', '2026-10-20', '2026-10-21 03:00:00');
+    $make('KLK-B', '2026-10-21', null);
+    $make('KLK-C', '2026-10-22', '2026-10-23 03:00:00');
+    $make('KLK-D', '2026-10-23', null);
+
+    $codes = fn (string $query) => collect($this->withToken($token)->getJson('/api/v1/purchases'.$query)->assertOk()->json('data'))->pluck('code')->all();
+    expect($codes(''))->toBe(['KLK-D', 'KLK-C', 'KLK-B', 'KLK-A'])
+        ->and($codes('?sort=status_batch&direction=asc'))->toBe(['KLK-D', 'KLK-B', 'KLK-C', 'KLK-A'])
+        ->and($codes('?sort=status_batch&direction=desc'))->toBe(['KLK-C', 'KLK-A', 'KLK-D', 'KLK-B'])
+        ->and($codes('?sort=purchased_at&direction=asc'))->toBe(['KLK-A', 'KLK-B', 'KLK-C', 'KLK-D']);
+
+    $this->withToken($token)->getJson('/api/v1/purchases?status_batch=selesai_disortir&per_page=1')->assertOk()
+        ->assertJsonPath('data.0.code', 'KLK-C')->assertJsonPath('meta.total', 2)->assertJsonPath('meta.last_page', 2);
+
+    $this->withToken($token)->getJson('/api/v1/purchases?status_batch=done')->assertUnprocessable()
+        ->assertJsonPath('errors.status_batch.0', 'Status kulak hanya boleh belum_selesai atau selesai_disortir.');
+    $this->withToken($token)->getJson('/api/v1/purchases?sort=code')->assertUnprocessable()
+        ->assertJsonPath('errors.sort.0', 'Urutan hanya boleh purchased_at atau status_batch.');
+    $this->withToken($token)->getJson('/api/v1/purchases?direction=up')->assertUnprocessable()
+        ->assertJsonPath('errors.direction.0', 'Arah urutan hanya boleh asc atau desc.');
+});
