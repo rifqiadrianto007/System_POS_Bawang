@@ -2029,6 +2029,41 @@
           ]
         },
         {
+          "name": "List Unsorted Purchases Sorted By Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}{{api_prefix}}/purchases?status_batch=belum_selesai&sort=status_batch&direction=asc",
+              "host": ["{{base_url}}{{api_prefix}}"],
+              "path": ["purchases"],
+              "query": [
+                { "key": "status_batch", "value": "belum_selesai", "description": "belum_selesai = label UI 'Belum disortir'; selesai_disortir = 'Selesai disortir'." },
+                { "key": "sort", "value": "status_batch", "description": "Whitelist: purchased_at atau status_batch. Tanpa sort: purchased_at desc, id desc." },
+                { "key": "direction", "value": "asc", "description": "asc atau desc. Untuk status_batch, asc menaruh belum_selesai lebih dulu." }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Daftar hanya memuat kulak belum disortir', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    body.data.forEach(function (purchase) { pm.expect(purchase.status_batch).to.eql('belum_selesai'); });",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Add Stock From Batch",
           "request": {
             "method": "POST",

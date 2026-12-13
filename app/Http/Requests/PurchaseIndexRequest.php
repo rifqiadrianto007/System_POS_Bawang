@@ -22,6 +22,8 @@ class PurchaseIndexRequest extends FormRequest
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'jenis' => ['sometimes', 'nullable', 'in:merah,putih'],
             'status_batch' => ['sometimes', 'nullable', 'in:belum_selesai,selesai_disortir'],
+            'sort' => ['sometimes', 'nullable', 'in:purchased_at,status_batch'],
+            'direction' => ['sometimes', 'nullable', 'in:asc,desc'],
         ];
     }
 
@@ -34,7 +36,9 @@ class PurchaseIndexRequest extends FormRequest
             'per_page.min' => 'Jumlah kulak per halaman minimal 1.',
             'from.date_format' => 'Tanggal awal harus berformat YYYY-MM-DD.',
             'to.date_format' => 'Tanggal akhir harus berformat YYYY-MM-DD.',
-            'status_sortir.in' => 'Status kulak tidak valid.',
+            'status_batch.in' => 'Status kulak hanya boleh belum_selesai atau selesai_disortir.',
+            'sort.in' => 'Urutan hanya boleh purchased_at atau status_batch.',
+            'direction.in' => 'Arah urutan hanya boleh asc atau desc.',
             'include.in' => 'Data tambahan yang diminta tidak valid.',
         ];
     }
